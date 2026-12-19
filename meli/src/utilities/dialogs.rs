@@ -91,6 +91,29 @@ pub struct Selector<
     id: ComponentId,
 }
 
+/// The narrowest width the navigation help text in a [`Selector`] is wrapped to.
+const HELP_WRAP_WIDTH: usize = 40;
+
+/// Greedily wrap `text` at whitespace so no line is wider than `width`
+/// columns, unless a single word is.
+fn word_wrap(text: &str, width: usize) -> Vec<String> {
+    let mut lines = vec![];
+    let mut line = String::new();
+    for word in text.split_whitespace() {
+        if !line.is_empty() && line.grapheme_width() + 1 + word.grapheme_width() > width {
+            lines.push(std::mem::take(&mut line));
+        }
+        if !line.is_empty() {
+            line.push(' ');
+        }
+        line.push_str(word);
+    }
+    if !line.is_empty() {
+        lines.push(line);
+    }
+    lines
+}
+
 pub type UIConfirmationDialog = Selector<
     bool,
     Option<Box<dyn FnOnce(ComponentId, bool, &mut Context) + 'static + Sync + Send>>,
@@ -628,13 +651,23 @@ impl<T: 'static + PartialEq + std::fmt::Debug + Clone + Sync + Send, F: 'static 
             Key::Char('\n'),
             Key::Esc
         );
+        // Wrap the help text to the width the dialog needs anyway, but no narrower
+        // than HELP_WRAP_WIDTH (or the text itself, when shorter).
+        let help_width = std::cmp::max(
+            self.entry_titles.iter().map(|e| e.len()).max().unwrap_or(0),
+            self.title.len(),
+        )
+        .max(HELP_WRAP_WIDTH.min(navigate_help_string.grapheme_width()));
+        let help_lines = word_wrap(&navigate_help_string, help_width);
         let width = std::cmp::max(
             self.entry_titles.iter().map(|e| e.len()).max().unwrap_or(0) + 3,
-            std::cmp::max(self.title.len(), navigate_help_string.len()) + 3,
+            help_width + 3,
         ) + 3;
         let height = self.entries.len()
             // padding
             + 3
+            // help text lines after the first
+            + help_lines.len().saturating_sub(1)
             // buttons row
             + if self.single_only { 3 } else { 5 };
         if !self.content.resize_with_context(width, height, context) {
@@ -651,19 +684,17 @@ impl<T: 'static + PartialEq + std::fmt::Debug + Clone + Sync + Send, F: 'static 
             None,
         );
 
-        let y = self
-            .content
-            .grid_mut()
-            .write_string(
-                &navigate_help_string,
+        let help_start = y + 2;
+        for (i, line) in help_lines.iter().enumerate() {
+            self.content.grid_mut().write_string(
+                line,
                 &(self.theme_default | Attr::ITALICS),
-                inner_area.skip_cols(2).skip_rows(y + 2),
+                inner_area.skip_cols(2).skip_rows(help_start + i),
                 None,
                 None,
-            )
-            .1
-            + y
-            + 2;
+            );
+        }
+        let y = help_start + help_lines.len().saturating_sub(1);
 
         let inner_area = inner_area.skip_cols(1).skip_rows(y + 2);
 
