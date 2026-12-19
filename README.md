@@ -91,6 +91,33 @@ See `make help` output for information on how to use the `Makefile`.
 
 For detailed building instructions, see [`BUILD.md`](./BUILD.md)
 
+### Nix flake
+
+With [Nix](https://nixos.org/) and flakes enabled, build `meli` from a checkout of this repository:
+
+```sh
+nix build
+./result/bin/meli
+```
+
+`nix build` puts the package in the Nix store and leaves a `result` symlink to it in the current directory.
+The man pages are under `result/share/man`.
+
+To build and run it in one step, without keeping a `result` link:
+
+```sh
+nix run
+# Pass arguments to meli after `--`:
+nix run . -- --version
+```
+
+For a development shell with `cargo`, `rustc`, `clippy`, `rustfmt` and `rust-analyzer`, plus the libraries `meli` links against:
+
+```sh
+nix develop
+cargo build --release --bin meli
+```
+
 ### Cargo Compile-time Features
 
 `meli` supports opting in and out of features at compile time with cargo features.
